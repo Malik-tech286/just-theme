@@ -3,6 +3,7 @@ package dev.multix.tvhome.ui
 import android.content.Context
 import android.graphics.Rect
 import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import dev.multix.tvhome.HomeActivity
 import dev.multix.tvhome.R
@@ -38,6 +39,9 @@ class HomeActions(private val host: HomeActivity, private val onSpeed: (Double?)
         speedBtn.setOnClickListener { runSpeedTest() }
         cleanBtn.setOnClickListener { cleanRam() }
     }
+
+    /** The pills that can take focus from the remote, in reading order. */
+    fun buttons(): List<View> = listOf(speedBtn, cleanBtn).filter { it.visibility == View.VISIBLE }
 
     private fun resetLater(btn: BigPill, label: Int) {
         val old = if (btn === speedBtn) speedReset else cleanReset
