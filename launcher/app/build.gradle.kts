@@ -20,7 +20,7 @@ val brandNameAr = "JUST THEME"
 
 // Releases take their version from the git tag (the workflow passes -PversionName=1.2.0). The version code is
 // derived from it (1.2.0 -> 10200), so every newer tag installs over the older one.
-val appVersionName = (project.findProperty("versionName") as String?)?.removePrefix("v") ?: "1.2.0"
+val appVersionName = (project.findProperty("versionName") as String?)?.removePrefix("v") ?: "1.3.0"
 val appVersionCode = appVersionName.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
     .let { (it + listOf(0, 0, 0)).take(3) }
     .also { require(it[1] < 100 && it[2] < 100) { "minor and patch must stay below 100: $appVersionName" } }
