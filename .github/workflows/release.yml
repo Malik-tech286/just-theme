@@ -18,6 +18,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   workflow_dispatch:
     inputs:
       version:
@@ -127,7 +130,7 @@ jobs:
           cp launcher/app/build/outputs/apk/release/app-release.apk "$apk"
           # The same file under a fixed name, so .../releases/latest/download/just-theme.apk always works.
           cp "$apk" just-theme.apk
-          notes="JUST THEME $VERSION — a modified version of the Sukoon launcher (https://github.com/MultiX0/sukoon-tv, MIT licence). Changes are listed in README-AR.md."
+          notes="JUST THEME $VERSION — a modified version of the Sukoon launcher (https://github.com/MultiX0/sukoon-tv, MIT licence). Changes are listed in README.md."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$apk" just-theme.apk --clobber
             gh release edit "$TAG" --title "JUST THEME $VERSION"
