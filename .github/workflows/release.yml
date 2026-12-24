@@ -55,7 +55,8 @@ jobs:
           elif [ "$REF_TYPE" = "tag" ]; then
             version="${REF_NAME#v}"
           else
-            version="1.2.0"
+            version=$(tr -d ' \n\r' < VERSION 2>/dev/null || true)
+            [ -n "$version" ] || version="1.3.0"
           fi
           case "$version" in
             *[!0-9.]*|"") echo "::error::Bad version: $version"; exit 1 ;;
