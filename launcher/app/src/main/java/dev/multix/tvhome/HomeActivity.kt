@@ -554,17 +554,17 @@ class HomeActivity : Activity(), NowPlaying.Listener {
             if (v === from || !v.isShown || (v === npCard.button && !npCard.showing) || (v === npPill && !npPill.showing)) continue
             if (demo != null && (v === npCard.button || v === npPill)) continue
             views.add(v)
-            rects.add(rectOf(v))
+            rects.add(box(rectOf(v)))
         }
         // The two home buttons under the status line take focus like everything else.
         for (b in status.actions.buttons()) {
             if (b === from) continue
             views.add(b)
-            rects.add(rectOf(b))
+            rects.add(box(rectOf(b)))
         }
         if (!dock.contains(from) && dock.tiles().isNotEmpty()) {
             views.add(dock)
-            rects.add(rectOf(dock.outlineView()))
+            rects.add(box(rectOf(dock.outlineView())))
         }
         val axis = when (dir) {
             View.FOCUS_LEFT -> Focus.LEFT
