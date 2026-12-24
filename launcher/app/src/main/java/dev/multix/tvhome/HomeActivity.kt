@@ -26,6 +26,7 @@ import android.widget.LinearLayout
 import dev.multix.tvhome.apps.AppEntry
 import dev.multix.tvhome.apps.Apps
 import dev.multix.tvhome.core.Bg
+import dev.multix.tvhome.core.Focus
 import dev.multix.tvhome.core.Fonts
 import dev.multix.tvhome.core.Images
 import dev.multix.tvhome.core.Lang
@@ -547,33 +548,35 @@ class HomeActivity : Activity(), NowPlaying.Listener {
      */
     private fun nearest(from: View, dir: Int): View? {
         val src = rectOf(from)
-        val candidates = ArrayList<Pair<View, RectF>>()
+        val views = ArrayList<View>()
+        val rects = ArrayList<FloatArray>()
         for (v in listOf<View>(gear, clock, npCard.button, npPill)) {
             if (v === from || !v.isShown || (v === npCard.button && !npCard.showing) || (v === npPill && !npPill.showing)) continue
             if (demo != null && (v === npCard.button || v === npPill)) continue
-            candidates.add(v to rectOf(v))
+            views.add(v)
+            rects.add(rectOf(v))
         }
-        if (!dock.contains(from) && dock.tiles().isNotEmpty()) candidates.add(dock to rectOf(dock.outlineView()))
-        var best: View? = null
-        var bestScore = Float.MAX_VALUE
-        for ((v, r) in candidates) {
-            val along: Float
-            val across: Float
-            when (dir) {
-                View.FOCUS_LEFT -> { along = src.left - r.right; across = abs(r.centerY() - src.centerY()) }
-                View.FOCUS_RIGHT -> { along = r.left - src.right; across = abs(r.centerY() - src.centerY()) }
-                View.FOCUS_UP -> { along = src.top - r.bottom; across = abs(r.centerX() - src.centerX()) }
-                else -> { along = r.top - src.bottom; across = abs(r.centerX() - src.centerX()) }
-            }
-            if (along < -8f.dp) continue
-            val score = maxOf(along, 0f) + across * 0.6f
-            if (score < bestScore) {
-                bestScore = score
-                best = v
-            }
+        // The two home buttons under the status line take focus like everything else.
+        for (b in status.actions.buttons()) {
+            if (b === from) continue
+            views.add(b)
+            rects.add(rectOf(b))
         }
-        return best
+        if (!dock.contains(from) && dock.tiles().isNotEmpty()) {
+            views.add(dock)
+            rects.add(rectOf(dock.outlineView()))
+        }
+        val axis = when (dir) {
+            View.FOCUS_LEFT -> Focus.LEFT
+            View.FOCUS_RIGHT -> Focus.RIGHT
+            View.FOCUS_UP -> Focus.UP
+            else -> Focus.DOWN
+        }
+        val i = Focus.best(box(src), rects, axis, 8f.dp) ?: return null
+        return views[i]
     }
+
+    private fun box(r: RectF) = floatArrayOf(r.left, r.top, r.right, r.bottom)
 
     private fun rectOf(v: View): RectF {
         val loc = IntArray(2)
