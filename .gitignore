@@ -1,0 +1,20 @@
+# Per-device backups contain the box serial
+scripts/backup/
+# Python caches from tools/
+__pycache__/
+# Reel prep notes stay local
+reel/
+
+# Signing material never goes in the repo (it lives in the Actions secrets)
+launcher/keystore.properties
+launcher/keystore/
+*.jks
+*.keystore
+
+# Build machine paths
+launcher/local.properties
+.gradle/
+build/
+**/build/
+.idea/
+*.iml

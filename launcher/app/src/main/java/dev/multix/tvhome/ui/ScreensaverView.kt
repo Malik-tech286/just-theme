@@ -1,0 +1,93 @@
+package dev.multix.tvhome.ui
+
+import android.view.Gravity
+import android.view.KeyEvent
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import dev.multix.tvhome.HomeActivity
+import dev.multix.tvhome.R
+import dev.multix.tvhome.core.Bg
+import dev.multix.tvhome.core.Colors
+import dev.multix.tvhome.core.Motion
+import dev.multix.tvhome.core.Prayer
+import dev.multix.tvhome.core.SText
+import dev.multix.tvhome.core.W
+import dev.multix.tvhome.core.dp
+import dev.multix.tvhome.core.frame
+import dev.multix.tvhome.core.margins
+import java.util.Calendar
+
+/**
+ * What the box shows when the remote has been still for five minutes: the big
+ * clock, the next prayer with its countdown and the weather, on pure black so
+ * the panel is not lit up for nothing. Any key goes back to the home screen,
+ * and it only ever appears while the home screen itself is in front.
+ */
+class ScreensaverView(private val home: HomeActivity) : OverlayView(home) {
+    private val clock = ClockView(home)
+    private val prayer = SText(home, W.MEDIUM, 26f, Colors.TEXT2)
+    private val hint = SText(home, W.REGULAR, 14f, Colors.TEXT4)
+
+    private val tick = object : Runnable {
+        override fun run() {
+            render()
+            Bg.main.postDelayed(this, 5000)
+        }
+    }
+
+    init {
+        setBackgroundColor(0xFF000000.toInt())
+        val column = LinearLayout(home).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        column.addView(clock, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        prayer.gravity = Gravity.CENTER
+        prayer.setPadding(0, 18.dp, 0, 0)
+        column.addView(prayer, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(column, frame(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        hint.text = home.getString(R.string.saver_hint)
+        hint.gravity = Gravity.CENTER
+        addView(hint, frame(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).margins(bottom = 44.dp))
+    }
+
+    fun open() {
+        isOpen = true
+        visibility = VISIBLE
+        alpha = 0f
+        home.pauseWallpaper(true)
+        render()
+        clock.start()
+        Bg.main.removeCallbacks(tick)
+        Bg.main.postDelayed(tick, 5000)
+        animate().alpha(1f).setDuration(600).setInterpolator(Motion.out).start()
+    }
+
+    private fun render() {
+        val (i, left) = Prayer.next(Calendar.getInstance())
+        val name = home.getString(Prayer.NAMES[i])
+        val h = left / 3600000L
+        val m = (left / 60000L) % 60L
+        prayer.text = if (h > 0) home.getString(R.string.prayer_in_hm, name, h, m)
+        else home.getString(R.string.prayer_in_m, name, m.coerceAtLeast(1L))
+        clock.extra = home.weatherLine()
+    }
+
+    /** Any key at all goes back: there is nothing to navigate on this screen. */
+    override fun onKey(e: KeyEvent): Boolean {
+        if (e.action == KeyEvent.ACTION_DOWN) dismiss()
+        return true
+    }
+
+    override fun dismiss(animate: Boolean) {
+        if (!isOpen) return
+        isOpen = false
+        Bg.main.removeCallbacks(tick)
+        clock.stop()
+        home.pauseWallpaper(false)
+        val done = Runnable { visibility = GONE }
+        if (!animate) done.run() else animate().alpha(0f).setDuration(280).setInterpolator(Motion.accel)
+            .withEndAction(done).start()
+        home.overlayClosed(this)
+    }
+}
