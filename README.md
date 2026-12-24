@@ -6,7 +6,7 @@
 
 <p align="center"><em>The home screen on the TV: big clock, date and weather, the next prayer with CPU, RAM and Wi-Fi, and the app dock.</em></p>
 
-**English summary.** JUST THEME is a **modified version of the Sukoon launcher** for Android TV and Google TV, not the original project. It is built on [Sukoon](https://github.com/MultiX0/sukoon-tv) by **MultiX0**, published under the **MIT licence**, and this version stays under the same licence (full text in [LICENSE](LICENSE)). On top of the original it adds: a black screensaver (big clock, next prayer countdown and the weather after five minutes idle), a per-app usage page inside Settings, a weather city setting, the JUST THEME name, a speed test in the network page (a 3 MB download from Cloudflare that shows the result), a speed figure on the home screen that keeps itself up to date with a one-tap download / upload / ping test next to it, a one-tap RAM clean button, and an update check that reads **this** repository's releases instead of the upstream one. Current version: **1.3.1**.
+**English summary.** JUST THEME is a **modified version of the Sukoon launcher** for Android TV and Google TV, not the original project. It is built on [Sukoon](https://github.com/MultiX0/sukoon-tv) by **MultiX0**, published under the **MIT licence**, and this version stays under the same licence (full text in [LICENSE](LICENSE)). On top of the original it adds: a black screensaver (big clock, next prayer countdown and the weather after five minutes idle), a per-app usage page inside Settings, a weather city setting, the JUST THEME name, a speed test in the network page (a 3 MB download from Cloudflare that shows the result), a speed figure on the home screen that keeps itself up to date with a one-tap download / upload / ping test next to it, a one-tap RAM clean button, and an update check that reads **this** repository's releases instead of the upstream one. Current version: **1.3.2**.
 
 **Install:** download the APK from [Releases](https://github.com/Malik-tech286/just-theme/releases/latest) and sideload it on the TV (`adb install -r just-theme.apk`, or copy it to the device and open it). Updates install over the old version because every build is signed with the same key.
 
@@ -33,11 +33,13 @@ The Arabic text below is the main documentation.
 3. **تحديد مدينة الطقس** من الإعدادات، والدرجة بتظهر جنب التاريخ.
 4. **الاسم JUST THEME**.
 5. **زرار التحديث** بقى بيشوف مستودعنا (Malik-tech286/just-theme) بدل المستودع الأصلي.
-6. **رقم الإصدار 1.3.1**.
+6. **رقم الإصدار 1.3.2**.
 7. **اختبار سرعة** في صفحة الشبكة: زرار بينزّل ٣ ميجا من Cloudflare وبيعرض السرعة التقريبية بالميجابت (بيشتغل بالضغط بس، ومبيشتغلش لوحده).
 8. **مؤشر سرعة على الشاشة الرئيسية**: رقم السرعة جنب سطر الرام والـCPU والواي فاي، وبيتحدّث لوحده بقياس خفيف (٢٥٠ كيلوبايت) كل ٢٠ دقيقة على الواي فاي أو الكابل — على بيانات الموبايل مبيستهلكش من الرصيد.
 9. **زرار «قياس السرعة» تحت الساعة**: ضغطة واحدة بتقيس التحميل والرفع والبنج وبتكتب النتيجة على الزرار (↓ · ↑ · ملي ثانية)، والرقم بيروح للمؤشر فوق.
 10. **زرار «تنظيف الرام» تحت الساعة**: بيطلب من النظام يقفل تطبيقات الخلفية ويمسح كاش الواجهة، وبيقول عدد التطبيقات اللي طلب يقفلها (مش ميجا، لأن أندرويد مابيسمحش لتطبيق يقرأ رام تطبيق تاني).
+
+الزرارين بيتنقلوا بالريموت: تحت من الساعة توصلهم، ويمين وشمال بينهم، وزرار OK بيشغّل اللي عليه التركيز، والتركيز بيبان (الزرار بيبقى أبيض وبيكبر شوية).
 
 وفيه حاجات كانت موجودة في نفس النسخة قبل كده: مواقيت الصلاة للدمام تحت الساعة، مؤشر CPU/RAM، مؤشر الشبكة، صفحة الذاكرة، لوحة الإشعارات، ومجلدات التطبيقات. كل النصوص إنجليزي وعربي (`values` و`values-ar`).
 
