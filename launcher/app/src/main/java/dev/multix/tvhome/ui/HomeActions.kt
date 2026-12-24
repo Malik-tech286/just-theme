@@ -18,7 +18,8 @@ import java.util.Locale
 
 /**
  * The two buttons under the status line: a speed test that shows download, upload
- * and ping, and a one-tap RAM clean that says how much it freed. Both are wide
+ * and ping, and a one-tap RAM clean that says how many background apps it asked the
+ * system to close. Both are wide
  * pills with big text so they read from a sofa, and both sit on the remote's path.
  */
 class HomeActions(private val host: HomeActivity, private val onSpeed: (Double?) -> Unit) : LinearLayout(host) {
@@ -68,16 +69,42 @@ class HomeActions(private val host: HomeActivity, private val onSpeed: (Double?)
         cleanReset?.let { Bg.main.removeCallbacks(it) }
         cleanBtn.setLabel(host.getString(R.string.mem_close_working))
         Bg.load({
-            val before = Mem.availKb(host)
-            val snap = Mem.snapshot(host)
-            Mem.closeBackground(host, snap.apps.map { it.pkg }, setOf(host.packageName))
+            val closed = closeLaunchable(host, setOf(host.packageName))
             Mem.trimCache(host)
-            (Mem.availKb(host) - before).coerceAtLeast(0L)
-        }) { freed ->
+            closed
+        }) { closed ->
             cleanBusy = false
-            cleanBtn.setLabel(host.getString(R.string.home_clean_done, Mem.sizeText(host, freed)))
+            cleanBtn.setLabel(if (closed > 0) host.getString(R.string.home_clean_done, closed) else host.getString(R.string.home_clean_none))
             resetLater(cleanBtn, R.string.home_clean_btn)
         }
+    }
+
+    /**
+     * Asks the system to close the background processes of every app with a launcher icon,
+     * except this one. Android gives no way to read another app's memory, so the number of
+     * apps asked is the only honest figure this button can report.
+     */
+    @Suppress("DEPRECATION")
+    private fun closeLaunchable(ctx: HomeActivity, keep: Set<String>): Int {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val pm = ctx.packageManager
+        val intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
+            .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        val all = try {
+            pm.queryIntentActivities(intent, 0).mapNotNull { it.activityInfo?.packageName }.toSet()
+        } catch (e: Exception) {
+            emptySet<String>()
+        }
+        var n = 0
+        for (pkg in all) {
+            if (pkg == ctx.packageName || pkg in keep) continue
+            try {
+                am.killBackgroundProcesses(pkg)
+                n++
+            } catch (e: Exception) {
+            }
+        }
+        return n
     }
 }
 
