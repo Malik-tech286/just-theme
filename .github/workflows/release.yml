@@ -89,7 +89,15 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > launcher/keystore.properties
 
-      - uses: android-actions/setup-android@v3
+      - name: Android SDK
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "sdk.dir=$sdk" > launcher/local.properties
+          sm=$(ls "$sdk"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$sm" --licenses > /dev/null 2>&1 || true
+          "$sm" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" | tail -5
 
       - name: Build the signed release APK
         working-directory: launcher
