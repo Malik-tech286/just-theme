@@ -378,7 +378,8 @@
     <string name="home_speed_btn">قياس السرعة</string>
     <string name="home_speed_result">↓ %1$s · ↑ %2$s · %3$s م.ث</string>
     <string name="home_clean_btn">تنظيف الرام</string>
-    <string name="home_clean_done">اتفرغت %1$s</string>
+    <string name="home_clean_done">طلبنا نقفل %1$d تطبيق</string>
+    <string name="home_clean_none">مفيش تطبيقات نقفلها</string>
     <string name="net_speed_running">بنقيس…</string>
     <string name="net_speed_result">%1$s ميجابت (تقديري)</string>
     <string name="net_speed_failed">معرفناش نقيس</string>
