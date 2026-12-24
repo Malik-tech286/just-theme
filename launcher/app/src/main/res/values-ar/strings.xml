@@ -374,6 +374,11 @@
     <string name="net_full">كاملة</string>
     <string name="net_show">مؤشر الشبكة</string>
     <string name="net_speed">اختبار السرعة</string>
+    <string name="net_speed_line">· %1$s ميجا</string>
+    <string name="home_speed_btn">قياس السرعة</string>
+    <string name="home_speed_result">↓ %1$s · ↑ %2$s · %3$s م.ث</string>
+    <string name="home_clean_btn">تنظيف الرام</string>
+    <string name="home_clean_done">اتفرغت %1$s</string>
     <string name="net_speed_running">بنقيس…</string>
     <string name="net_speed_result">%1$s ميجابت (تقديري)</string>
     <string name="net_speed_failed">معرفناش نقيس</string>

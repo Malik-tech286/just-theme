@@ -18,18 +18,26 @@ import dev.multix.tvhome.core.Stats
 import dev.multix.tvhome.core.W
 import dev.multix.tvhome.core.dp
 import java.util.Calendar
+import java.util.Locale
 
 /**
- * The quiet line under the clock: the next prayer with the time left to it,
- * then a small CPU and memory reading. Both halves have their own switch in
- * settings and the whole line disappears when both are off.
+ * The quiet block under the clock: the next prayer with the time left to it,
+ * then a small CPU and memory reading, the connection, the measured speed, and
+ * under them the two buttons that live on the home screen (speed test and RAM
+ * clean). The line has its own switch in settings; the buttons are always there.
  */
 class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
+    private val row = LinearLayout(host)
     private val prayer = SText(host, W.MEDIUM, 13f, Colors.TEXT2)
     private val dot = SText(host, W.REGULAR, 13f, Colors.TEXT4)
     private val stats = SText(host, W.REGULAR, 13f, Colors.TEXT3)
     private val signal = SignalBars(host)
     private val net = SText(host, W.REGULAR, 13f, Colors.TEXT3)
+    private val netDot = SText(host, W.REGULAR, 13f, Colors.TEXT4)
+    private val speed = SText(host, W.REGULAR, 13f, Colors.TEXT3)
+    val actions = HomeActions(host) { showSpeed(it) }
+
+    private var probing = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -38,25 +46,72 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
         }
     }
 
+    private val probeTick = object : Runnable {
+        override fun run() {
+            maybeProbe()
+            Bg.main.postDelayed(this, 60_000)
+        }
+    }
+
     init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+        orientation = VERTICAL
+        gravity = Gravity.START
+        row.orientation = HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
         dot.text = "  ·  "
-        addView(prayer)
-        addView(dot)
-        addView(stats)
-        addView(signal, LinearLayout.LayoutParams(18.dp, 13.dp).apply { marginStart = 8.dp })
-        addView(net, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = 5.dp })
+        netDot.text = "  ·  "
+        row.addView(prayer)
+        row.addView(dot)
+        row.addView(stats)
+        row.addView(signal, LinearLayout.LayoutParams(18.dp, 13.dp).apply { marginStart = 8.dp })
+        row.addView(net, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = 5.dp })
+        row.addView(netDot)
+        row.addView(speed)
+        addView(row)
+        addView(actions, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 12.dp })
         setPadding(0, 6.dp, 0, 0)
     }
 
     fun start() {
         Bg.main.removeCallbacks(tick)
+        Bg.main.removeCallbacks(probeTick)
         render()
         Bg.main.postDelayed(tick, 5000)
+        Bg.main.postDelayed(probeTick, 1500)
     }
 
-    fun stop() = Bg.main.removeCallbacks(tick)
+    fun stop() {
+        Bg.main.removeCallbacks(tick)
+        Bg.main.removeCallbacks(probeTick)
+    }
+
+    /**
+     * The figure on the line keeps itself fresh: a quarter-megabyte download every
+     * twenty minutes while the box is on Wi-Fi or a cable. On mobile data it stays
+     * with whatever was measured last, so it never spends his allowance on its own.
+     */
+    private fun maybeProbe() {
+        if (probing) return
+        val link = NetInfo.link(host)
+        if (!link.online || link.transport == NetInfo.MOBILE) return
+        val last = Prefs.getS("speed_at", "").toLongOrNull() ?: 0L
+        if (System.currentTimeMillis() - last < 20 * 60_000L) return
+        probing = true
+        Bg.load({ NetInfo.probe() }) { v ->
+            probing = false
+            if (v != null) {
+                Prefs.putS("speed_mbps", String.format(Locale.US, "%.1f", v))
+                render()
+            }
+            Prefs.putS("speed_at", System.currentTimeMillis().toString())
+        }
+    }
+
+    /** Called by the speed test button once it has a fresh figure. */
+    fun showSpeed(mbps: Double?) {
+        if (mbps != null) Prefs.putS("speed_mbps", String.format(Locale.US, "%.1f", mbps))
+        render()
+    }
 
     fun render() {
         val showPrayer = Prefs.getB("prayer_on", true)
@@ -67,7 +122,6 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
         stats.visibility = if (showStats) VISIBLE else GONE
         signal.visibility = if (showNet) VISIBLE else GONE
         net.visibility = if (showNet) VISIBLE else GONE
-        visibility = if (showPrayer || showStats || showNet) VISIBLE else GONE
         if (showPrayer) {
             val (i, left) = Prayer.next(Calendar.getInstance())
             val name = host.getString(Prayer.NAMES[i])
@@ -81,6 +135,7 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
                 stats.text = host.getString(R.string.stats_fmt, p.first, p.second)
             }
         }
+        var mbps = ""
         if (showNet) {
             val link = NetInfo.link(host)
             signal.bars = link.bars
@@ -90,7 +145,12 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
                 NetInfo.MOBILE -> R.string.net_mobile
                 else -> R.string.net_none
             })
+            mbps = Prefs.getS("speed_mbps", "")
         }
+        speed.visibility = if (showNet && mbps.isNotEmpty()) VISIBLE else GONE
+        netDot.visibility = speed.visibility
+        if (speed.visibility == VISIBLE) speed.text = host.getString(R.string.net_speed_line, mbps)
+        row.visibility = if (showPrayer || showStats || showNet) VISIBLE else GONE
     }
 }
 

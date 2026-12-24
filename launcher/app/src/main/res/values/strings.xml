@@ -358,6 +358,11 @@
     <string name="net_full">Full</string>
     <string name="net_show">Network indicator</string>
     <string name="net_speed">Speed test</string>
+    <string name="net_speed_line">· %1$s Mbps</string>
+    <string name="home_speed_btn">Speed test</string>
+    <string name="home_speed_result">↓ %1$s · ↑ %2$s · %3$s ms</string>
+    <string name="home_clean_btn">Clean RAM</string>
+    <string name="home_clean_done">Freed %1$s</string>
     <string name="net_speed_running">Measuring…</string>
     <string name="net_speed_result">%1$s Mbps (approximate)</string>
     <string name="net_speed_failed">Could not measure</string>
