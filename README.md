@@ -1,5 +1,11 @@
 # JUST THEME
 
+<p align="center">
+  <img src="docs/assets/readme/just-theme-home.jpg" alt="JUST THEME on the TV: a big clock over the wallpaper, the date with the weather, the next prayer with CPU, RAM and Wi-Fi, and the app dock" width="760">
+</p>
+
+<p align="center"><em>The home screen on the TV: big clock, date and weather, the next prayer with CPU, RAM and Wi-Fi, and the app dock.</em></p>
+
 **English summary.** JUST THEME is a **modified version of the Sukoon launcher** for Android TV and Google TV, not the original project. It is built on [Sukoon](https://github.com/MultiX0/sukoon-tv) by **MultiX0**, published under the **MIT licence**, and this version stays under the same licence (full text in [LICENSE](LICENSE)). On top of the original it adds: a black screensaver (big clock, next prayer countdown and the weather after five minutes idle), a per-app usage page inside Settings, a weather city setting, the JUST THEME name, and an update check that reads **this** repository's releases instead of the upstream one. Current version: **1.2.0**.
 
 **Install:** download the APK from [Releases](https://github.com/Malik-tech286/just-theme/releases/latest) and sideload it on the TV (`adb install -r just-theme.apk`, or copy it to the device and open it). Updates install over the old version because every build is signed with the same key.
