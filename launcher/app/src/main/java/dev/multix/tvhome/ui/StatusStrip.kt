@@ -3,6 +3,8 @@ package dev.multix.tvhome.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.net.ConnectivityManager
+import android.net.Network
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -25,6 +27,9 @@ import java.util.Locale
  * then a small CPU and memory reading, the connection, the measured speed, and
  * under them the two buttons that live on the home screen (speed test and RAM
  * clean). The line has its own switch in settings; the buttons are always there.
+ *
+ * The speed figure never leaves a hole: before the first reading it shows a dash,
+ * while a reading is running it says so, and an old reading carries its age.
  */
 class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
     private val row = LinearLayout(host)
@@ -38,6 +43,8 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
     val actions = HomeActions(host) { showSpeed(it) }
 
     private var probing = false
+    private var online = true
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -75,6 +82,7 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
     fun start() {
         Bg.main.removeCallbacks(tick)
         Bg.main.removeCallbacks(probeTick)
+        watchNetwork()
         render()
         Bg.main.postDelayed(tick, 5000)
         Bg.main.postDelayed(probeTick, 1500)
@@ -83,33 +91,97 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
     fun stop() {
         Bg.main.removeCallbacks(tick)
         Bg.main.removeCallbacks(probeTick)
+        val cb = netCallback ?: return
+        netCallback = null
+        try {
+            (host.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.unregisterNetworkCallback(cb)
+        } catch (e: Exception) {
+            Bg.warn("could not stop watching the network: ${e.javaClass.simpleName}")
+        }
     }
 
     /**
-     * The figure on the line keeps itself fresh: a quarter-megabyte download every
-     * twenty minutes while the box is on Wi-Fi or a cable. On mobile data it stays
-     * with whatever was measured last, so it never spends his allowance on its own.
+     * A reading is taken again as soon as the box is back on a network, instead of
+     * waiting for the next scheduled one.
+     */
+    private fun watchNetwork() {
+        if (netCallback != null) return
+        val cm = host.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                Bg.main.post {
+                    // Only a real return counts: the first callback at start is the network we already had.
+                    if (!online) {
+                        Prefs.putS("speed_at", "0")
+                        Prefs.putI("speed_fail", 0)
+                    }
+                    online = true
+                    maybeProbe()
+                    render()
+                }
+            }
+
+            override fun onLost(network: Network) {
+                Bg.main.post {
+                    online = false
+                    render()
+                }
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(cb)
+            netCallback = cb
+        } catch (e: Exception) {
+            Bg.warn("could not watch the network: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /**
+     * The figure on the line keeps itself fresh: a quarter-megabyte download while the
+     * box is on Wi-Fi or a cable. A success waits twenty minutes; a failure is retried
+     * after a minute, then after five, then back to twenty, so a bad moment at boot does
+     * not leave the line empty for long. A stored time in the future counts as stale,
+     * because the clock can jump backwards. On mobile data nothing is spent on its own.
      */
     private fun maybeProbe() {
         if (probing) return
         val link = NetInfo.link(host)
+        online = link.online
         if (!link.online || link.transport == NetInfo.MOBILE) return
         val last = Prefs.getS("speed_at", "").toLongOrNull() ?: 0L
-        if (System.currentTimeMillis() - last < 20 * 60_000L) return
+        val fails = Prefs.getI("speed_fail", 0)
+        val gap = when {
+            fails <= 0 -> 20 * 60_000L
+            fails == 1 -> 60_000L
+            fails == 2 -> 5 * 60_000L
+            else -> 20 * 60_000L
+        }
+        val since = System.currentTimeMillis() - last
+        if (since in 0 until gap) return
         probing = true
+        render()
         Bg.load({ NetInfo.probe() }) { v ->
             probing = false
+            val now = System.currentTimeMillis()
             if (v != null) {
                 Prefs.putS("speed_mbps", String.format(Locale.US, "%.1f", v))
-                render()
+                Prefs.putS("speed_when", now.toString())
+                Prefs.putI("speed_fail", 0)
+            } else {
+                Prefs.putI("speed_fail", fails + 1)
             }
-            Prefs.putS("speed_at", System.currentTimeMillis().toString())
+            Prefs.putS("speed_at", now.toString())
+            render()
         }
     }
 
     /** Called by the speed test button once it has a fresh figure. */
     fun showSpeed(mbps: Double?) {
-        if (mbps != null) Prefs.putS("speed_mbps", String.format(Locale.US, "%.1f", mbps))
+        if (mbps != null) {
+            Prefs.putS("speed_mbps", String.format(Locale.US, "%.1f", mbps))
+            Prefs.putS("speed_when", System.currentTimeMillis().toString())
+            Prefs.putI("speed_fail", 0)
+        }
         render()
     }
 
@@ -135,7 +207,7 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
                 stats.text = host.getString(R.string.stats_fmt, p.first, p.second)
             }
         }
-        var mbps = ""
+        var text = ""
         if (showNet) {
             val link = NetInfo.link(host)
             signal.bars = link.bars
@@ -145,12 +217,29 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
                 NetInfo.MOBILE -> R.string.net_mobile
                 else -> R.string.net_none
             })
-            mbps = Prefs.getS("speed_mbps", "")
+            val mbps = Prefs.getS("speed_mbps", "")
+            val when_ = Prefs.getS("speed_when", "").toLongOrNull() ?: 0L
+            text = when {
+                mbps.isNotEmpty() -> {
+                    val age = if (when_ > 0) System.currentTimeMillis() - when_ else 0L
+                    if (age > 60 * 60_000L) host.getString(R.string.net_speed_age, mbps, ageText(age))
+                    else host.getString(R.string.net_speed_line, mbps)
+                }
+                probing -> host.getString(R.string.net_speed_wait)
+                else -> host.getString(R.string.net_speed_blank)
+            }
         }
-        speed.visibility = if (showNet && mbps.isNotEmpty()) VISIBLE else GONE
+        speed.visibility = if (showNet) VISIBLE else GONE
         netDot.visibility = speed.visibility
-        if (speed.visibility == VISIBLE) speed.text = host.getString(R.string.net_speed_line, mbps)
+        if (showNet) speed.text = text
         row.visibility = if (showPrayer || showStats || showNet) VISIBLE else GONE
+    }
+
+    /** "2 س" or "3 ي" — short enough for the line. */
+    private fun ageText(ms: Long): String {
+        val hours = ms / 3_600_000L
+        return if (hours < 24) host.getString(R.string.net_age_h, hours.coerceAtLeast(1L))
+        else host.getString(R.string.net_age_d, (hours / 24).coerceAtLeast(1L))
     }
 }
 
