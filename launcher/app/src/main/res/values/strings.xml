@@ -359,6 +359,11 @@
     <string name="net_show">Network indicator</string>
     <string name="net_speed">Speed test</string>
     <string name="net_speed_line">· %1$s Mbps</string>
+    <string name="net_speed_blank">· —</string>
+    <string name="net_speed_wait">· measuring…</string>
+    <string name="net_speed_age">· %1$s Mbps · %2$s ago</string>
+    <string name="net_age_h">%1$d h</string>
+    <string name="net_age_d">%1$d d</string>
     <string name="home_speed_btn">Speed test</string>
     <string name="home_speed_result">↓ %1$s · ↑ %2$s · %3$s ms</string>
     <string name="home_clean_btn">Clean RAM</string>
