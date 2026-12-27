@@ -21,6 +21,18 @@ object Bg {
         }, "sukoon-bg")
     }
 
+    /**
+     * A second, single thread for slow network work (the speed test and the probe).
+     * On its own it can spend half a minute on a bad link without holding up the
+     * wallpapers, icons and weather behind it on [executor].
+     */
+    private val netExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            r.run()
+        }, "sukoon-net")
+    }
+
     val main = Handler(Looper.getMainLooper())
 
     fun run(task: () -> Unit) {
@@ -38,6 +50,18 @@ object Bg {
         run {
             val result = work()
             main.post { done(result) }
+        }
+    }
+
+    /** Runs [work] on the network thread and hands the result to [done] on the main thread. */
+    fun <T> loadNet(work: () -> T, done: (T) -> Unit) {
+        netExecutor.execute {
+            try {
+                val result = work()
+                main.post { done(result) }
+            } catch (t: Throwable) {
+                Log.w(TAG, "network task failed", t)
+            }
         }
     }
 

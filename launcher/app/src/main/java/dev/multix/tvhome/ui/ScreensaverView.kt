@@ -28,10 +28,18 @@ class ScreensaverView(private val home: HomeActivity) : OverlayView(home) {
     private val prayer = SText(home, W.MEDIUM, 26f, Colors.TEXT2)
     private val hint = SText(home, W.REGULAR, 14f, Colors.TEXT4)
 
+    private var lastPrayer = ""
+    private var lastExtra = ""
+
     private val tick = object : Runnable {
         override fun run() {
             render()
-            Bg.main.postDelayed(this, 5000)
+            // Once a minute, timed to land just after the minute turns, so the
+            // countdown is never a stale minute and the panel wakes 60 times an
+            // hour instead of 720.
+            val now = Calendar.getInstance()
+            val left = 60_000L - (now.get(Calendar.SECOND) * 1000L + now.get(Calendar.MILLISECOND))
+            Bg.main.postDelayed(this, left.coerceAtLeast(250L))
         }
     }
 
@@ -59,7 +67,7 @@ class ScreensaverView(private val home: HomeActivity) : OverlayView(home) {
         render()
         clock.start()
         Bg.main.removeCallbacks(tick)
-        Bg.main.postDelayed(tick, 5000)
+        tick.run()
         animate().alpha(1f).setDuration(600).setInterpolator(Motion.out).start()
     }
 
@@ -68,9 +76,18 @@ class ScreensaverView(private val home: HomeActivity) : OverlayView(home) {
         val name = home.getString(Prayer.NAMES[i])
         val h = left / 3600000L
         val m = (left / 60000L) % 60L
-        prayer.text = if (h > 0) home.getString(R.string.prayer_in_hm, name, h, m)
+        val text = if (h > 0) home.getString(R.string.prayer_in_hm, name, h, m)
         else home.getString(R.string.prayer_in_m, name, m.coerceAtLeast(1L))
-        clock.extra = home.weatherLine()
+        // A setText costs a measure and a layout; the words change once a minute at most.
+        if (text != lastPrayer) {
+            lastPrayer = text
+            prayer.text = text
+        }
+        val extra = home.weatherLine()
+        if (extra != lastExtra) {
+            lastExtra = extra
+            clock.extra = extra
+        }
     }
 
     /** Any key at all goes back: there is nothing to navigate on this screen. */

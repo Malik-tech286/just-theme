@@ -91,8 +91,20 @@ class HomeActivity : Activity(), NowPlaying.Listener {
     private lateinit var folder: FolderOverlay
     private lateinit var status: StatusStrip
     private lateinit var screensaver: ScreensaverView
-    private lateinit var ambient: CosmosLyricsView
+    private var ambientView: CosmosLyricsView? = null
     private var ambientShowing = false
+
+    /**
+     * The full-screen lyrics view, built the first time something actually needs
+     * it: it holds a screen-sized layer and its own frame loop, and most boxes
+     * never open it.
+     */
+    private val ambient: CosmosLyricsView
+        get() = ambientView ?: CosmosLyricsView(this).also {
+            it.visibility = View.GONE
+            root.addView(it, frame(-1, -1))
+            ambientView = it
+        }
 
     private val stack = ArrayList<OverlayView>()
     private var focusBefore: View? = null
@@ -243,9 +255,6 @@ class HomeActivity : Activity(), NowPlaying.Listener {
         root.addView(notifs, frame(-1, -1))
         folder = FolderOverlay(this)
         root.addView(folder, frame(-1, -1))
-        ambient = CosmosLyricsView(this)
-        ambient.visibility = View.GONE
-        root.addView(ambient, frame(-1, -1))
         screensaver = ScreensaverView(this)
         root.addView(screensaver, frame(-1, -1))
     }
@@ -331,7 +340,7 @@ class HomeActivity : Activity(), NowPlaying.Listener {
         started = true
         clock.start()
         status.start()
-        wall.setRunning(!ambientShowing && home.visibility == View.VISIBLE)
+        wall.setRunning(stage.visibility == View.VISIBLE && !screensaver.isOpen)
         NowPlaying.addListener(this)
         NowPlaying.track?.let { onTrack(it); if (it.artDone) onArt(it); if (it.lyricsDone) onLyrics(it) }
         scheduleWall()
@@ -341,8 +350,30 @@ class HomeActivity : Activity(), NowPlaying.Listener {
 
     override fun onResume() {
         super.onResume()
-        // Newly installed apps show up without waiting for a broadcast.
-        reloadApps()
+        // Newly installed apps arrive through the package broadcast. The full rescan
+        // only earns its CPU when the list is empty or the "recent" sort needs fresh times.
+        if (Apps.all.isEmpty() || Look.sortApps == "recent") reloadApps()
+    }
+
+    /**
+     * A box with 2 GB is under pressure most of the time. Once the home screen is
+     * hidden, let go of the wallpaper copies kept for an activity recreate and of
+     * every card outside the dock; the grid draws them again when it opens.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
+        lastWall = null
+        lastShown = null
+        lastBlur = null
+        lastWallId = null
+        val keep = Apps.dock().toSet()
+        Bg.run { Apps.forgetNonDock(keep) }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
     }
 
     override fun onStop() {
@@ -366,7 +397,7 @@ class HomeActivity : Activity(), NowPlaying.Listener {
     override fun onDestroy() {
         super.onDestroy()
         if (receiverRegistered) unregisterReceiver(packages)
-        ambient.release()
+        ambientView?.release()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -790,6 +821,14 @@ class HomeActivity : Activity(), NowPlaying.Listener {
 
     fun overlayClosed(o: OverlayView, wasEdit: Boolean = false) {
         stack.remove(o)
+        if (o === screensaver && started) {
+            // The screen saver stopped the strip, the clock, the wall rotation and the
+            // media poll; the home screen wants them back.
+            clock.start()
+            status.start()
+            scheduleWall()
+            NowPlaying.setPollingPaused(false)
+        }
         if (o === appsOverlay) showHome(true)
         if (wasEdit) {
             openSettings("dock")
@@ -816,6 +855,8 @@ class HomeActivity : Activity(), NowPlaying.Listener {
         appsOverlay.setFrost(wallBlur)
         pushOverlay(appsOverlay)
         appsOverlay.open(edit)
+        // Cards may have been let go under memory pressure: draw them again for the grid.
+        renderCards()
         // The grid is opaque; stop drawing the home screen under it once it has faded in.
         root.postDelayed({ if (appsOverlay.isOpen) showHome(false) }, Motion.SLOW + 40)
     }
@@ -1420,10 +1461,19 @@ class HomeActivity : Activity(), NowPlaying.Listener {
      */
     private val idleScreen = Runnable {
         if (started && !isFinishing && stack.isEmpty() && !ambientShowing) {
+            // Nothing on the black screen reads the strip, the home clock or the
+            // media dump, so all three stop until the screen saver closes.
+            status.stop()
+            clock.stop()
+            Bg.main.removeCallbacks(wallTick)
+            NowPlaying.setPollingPaused(true)
             pushOverlay(screensaver)
             screensaver.open()
         }
     }
+
+    /** The drift stops by itself after half a minute with no key press. */
+    private val wallPause = Runnable { wall.setRunning(false) }
 
     /** The weather line the clock is showing, for the screen saver. */
     fun weatherLine(): String = clock.extra
@@ -1436,7 +1486,14 @@ class HomeActivity : Activity(), NowPlaying.Listener {
     private fun resetIdle() {
         Bg.main.removeCallbacks(idle)
         Bg.main.removeCallbacks(idleScreen)
-        if (started) Bg.main.postDelayed(idleScreen, 5 * 60_000L)
+        Bg.main.removeCallbacks(wallPause)
+        if (started) {
+            Bg.main.postDelayed(idleScreen, 5 * 60_000L)
+            Bg.main.postDelayed(wallPause, 30_000L)
+        }
+        if (started && stage.visibility == View.VISIBLE && !screensaver.isOpen && !ambientShowing) {
+            wall.setRunning(true)
+        }
         val secs = Prefs.ambientDelay
         if (secs > 0 && started && !ambientShowing) Bg.main.postDelayed(idle, secs * 1000L)
     }

@@ -46,10 +46,20 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
     private var online = true
     private var netCallback: ConnectivityManager.NetworkCallback? = null
 
+    // The last text each label was given: setText costs a measure and a layout,
+    // so it only happens when the words actually changed.
+    private var lastPrayer = ""
+    private var lastStats = ""
+    private var lastNet = ""
+    private var lastSpeed = ""
+    private var prayerMinute = -1L
+    private var prayerText = ""
+    private var netBusy = false
+
     private val tick = object : Runnable {
         override fun run() {
             render()
-            Bg.main.postDelayed(this, 5000)
+            Bg.main.postDelayed(this, 10_000)
         }
     }
 
@@ -84,7 +94,7 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
         Bg.main.removeCallbacks(probeTick)
         watchNetwork()
         render()
-        Bg.main.postDelayed(tick, 5000)
+        Bg.main.postDelayed(tick, 10_000)
         Bg.main.postDelayed(probeTick, 1500)
     }
 
@@ -145,9 +155,14 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
      */
     private fun maybeProbe() {
         if (probing) return
-        val link = NetInfo.link(host)
-        online = link.online
-        if (!link.online || link.transport == NetInfo.MOBILE) return
+        // The connection reading is a system call, so it stays off the UI thread.
+        Bg.loadNet({ NetInfo.link(host) }) { link ->
+            online = link.online
+            if (link.online && link.transport != NetInfo.MOBILE) startProbe()
+        }
+    }
+
+    private fun startProbe() {
         val last = Prefs.getS("speed_at", "").toLongOrNull() ?: 0L
         val fails = Prefs.getI("speed_fail", 0)
         val gap = when {
@@ -160,7 +175,7 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
         if (since in 0 until gap) return
         probing = true
         render()
-        Bg.load({ NetInfo.probe() }) { v ->
+        Bg.loadNet({ NetInfo.probe() }) { v ->
             probing = false
             val now = System.currentTimeMillis()
             if (v != null) {
@@ -195,44 +210,68 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
         signal.visibility = if (showNet) VISIBLE else GONE
         net.visibility = if (showNet) VISIBLE else GONE
         if (showPrayer) {
-            val (i, left) = Prayer.next(Calendar.getInstance())
-            val name = host.getString(Prayer.NAMES[i])
-            val h = left / 3600000L
-            val m = (left / 60000L) % 60L
-            prayer.text = if (h > 0) host.getString(R.string.prayer_in_hm, name, h, m)
-            else host.getString(R.string.prayer_in_m, name, m.coerceAtLeast(1L))
+            // The next prayer only moves once a minute, so it is worked out once a minute.
+            val now = Calendar.getInstance()
+            val minute = now.get(Calendar.HOUR_OF_DAY) * 60L + now.get(Calendar.MINUTE)
+            if (minute != prayerMinute) {
+                prayerMinute = minute
+                val (i, left) = Prayer.next(now)
+                val name = host.getString(Prayer.NAMES[i])
+                val h = left / 3600000L
+                val m = (left / 60000L) % 60L
+                prayerText = if (h > 0) host.getString(R.string.prayer_in_hm, name, h, m)
+                else host.getString(R.string.prayer_in_m, name, m.coerceAtLeast(1L))
+            }
+            lastPrayer = show(prayer, prayerText, lastPrayer)
         }
         if (showStats) {
             Bg.load({ Stats.sample(host); Stats.ram to Stats.cpu }) { p ->
-                stats.text = host.getString(R.string.stats_fmt, p.first, p.second)
+                lastStats = show(stats, host.getString(R.string.stats_fmt, p.first, p.second), lastStats)
             }
         }
-        var text = ""
-        if (showNet) {
-            val link = NetInfo.link(host)
+        speed.visibility = if (showNet) VISIBLE else GONE
+        netDot.visibility = speed.visibility
+        if (showNet) readLink()
+        row.visibility = if (showPrayer || showStats || showNet) VISIBLE else GONE
+    }
+
+    /** Sets [text] on [tv] only when it differs from [last], and returns the new last value. */
+    private fun show(tv: android.widget.TextView, text: String, last: String): String {
+        if (text != last) tv.text = text
+        return text
+    }
+
+    /** The connection and the speed figure, read off the UI thread. */
+    private fun readLink() {
+        if (netBusy) return
+        netBusy = true
+        Bg.load({ NetInfo.link(host) }) { link ->
+            netBusy = false
+            online = link.online
             signal.bars = link.bars
-            net.text = host.getString(when (link.transport) {
+            val transport = host.getString(when (link.transport) {
                 NetInfo.WIFI -> R.string.net_wifi
                 NetInfo.CABLE -> R.string.net_cable
                 NetInfo.MOBILE -> R.string.net_mobile
                 else -> R.string.net_none
             })
-            val mbps = Prefs.getS("speed_mbps", "")
-            val when_ = Prefs.getS("speed_when", "").toLongOrNull() ?: 0L
-            text = when {
-                mbps.isNotEmpty() -> {
-                    val age = if (when_ > 0) System.currentTimeMillis() - when_ else 0L
-                    if (age > 60 * 60_000L) host.getString(R.string.net_speed_age, mbps, ageText(age))
-                    else host.getString(R.string.net_speed_line, mbps)
-                }
-                probing -> host.getString(R.string.net_speed_wait)
-                else -> host.getString(R.string.net_speed_blank)
-            }
+            lastNet = show(net, transport, lastNet)
+            lastSpeed = show(speed, speedText(), lastSpeed)
         }
-        speed.visibility = if (showNet) VISIBLE else GONE
-        netDot.visibility = speed.visibility
-        if (showNet) speed.text = text
-        row.visibility = if (showPrayer || showStats || showNet) VISIBLE else GONE
+    }
+
+    private fun speedText(): String {
+        val mbps = Prefs.getS("speed_mbps", "")
+        val when_ = Prefs.getS("speed_when", "").toLongOrNull() ?: 0L
+        return when {
+            mbps.isNotEmpty() -> {
+                val age = if (when_ > 0) System.currentTimeMillis() - when_ else 0L
+                if (age > 60 * 60_000L) host.getString(R.string.net_speed_age, mbps, ageText(age))
+                else host.getString(R.string.net_speed_line, mbps)
+            }
+            probing -> host.getString(R.string.net_speed_wait)
+            else -> host.getString(R.string.net_speed_blank)
+        }
     }
 
     /** "2 س" or "3 ي" — short enough for the line. */
@@ -247,7 +286,10 @@ class StatusStrip(private val host: HomeActivity) : LinearLayout(host) {
 class SignalBars(ctx: Context) : View(ctx) {
     var bars = 0
         set(v) {
-            field = v.coerceIn(0, 4)
+            val n = v.coerceIn(0, 4)
+            // A redraw for the same four bars is wasted work on the render thread.
+            if (n == field) return
+            field = n
             invalidate()
         }
 

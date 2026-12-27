@@ -111,6 +111,19 @@ object Apps {
         }
     }
 
+    /**
+     * Lets go of the rendered card and icon of every app that is not in [keep]
+     * (the dock), so a box under memory pressure keeps only what it still draws.
+     */
+    fun forgetNonDock(keep: Set<String>) {
+        for (e in all) {
+            if (e.pkg in keep) continue
+            e.card = null
+            e.icon = null
+            e.iconKey = ""
+        }
+    }
+
     /** Renders the card bitmap and the glow colour for one app. Background thread only. */
     fun render(ctx: Context, e: AppEntry) {
         if (e.card != null || cardW == 0) return
@@ -232,11 +245,13 @@ object Apps {
 
     /** Fills [Apps.all] lastUsed values. Needs the usage access app-op; silently skipped without it. */
     fun loadUsage(ctx: Context) {
+        // Only the "recent" sort reads these numbers; every other sort skips the query.
+        if (dev.multix.tvhome.core.Look.sortApps != "recent") return
         if (!hasUsageAccess(ctx)) return
         val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return
         val end = System.currentTimeMillis()
         val stats = try {
-            usm.queryAndAggregateUsageStats(end - 60L * 24 * 3600 * 1000, end)
+            usm.queryAndAggregateUsageStats(end - 14L * 24 * 3600 * 1000, end)
         } catch (x: Exception) { return }
         for (e in all) e.lastUsed = stats[e.pkg]?.lastTimeUsed ?: 0L
     }

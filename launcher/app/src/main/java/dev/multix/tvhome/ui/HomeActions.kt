@@ -56,7 +56,7 @@ class HomeActions(private val host: HomeActivity, private val onSpeed: (Double?)
         speedBusy = true
         speedReset?.let { Bg.main.removeCallbacks(it) }
         speedBtn.setLabel(host.getString(R.string.net_speed_running))
-        Bg.load({ NetInfo.quickTest() }) { r ->
+        Bg.loadNet({ NetInfo.quickTest() }) { r ->
             speedBusy = false
             val down = r.down?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
             val up = r.up?.let { String.format(Locale.US, "%.1f", it) } ?: "—"

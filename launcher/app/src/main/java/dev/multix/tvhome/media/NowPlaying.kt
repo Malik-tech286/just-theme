@@ -13,9 +13,9 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import dev.multix.tvhome.core.Bg
 import dev.multix.tvhome.core.Colors
+import dev.multix.tvhome.core.Http
 import dev.multix.tvhome.core.Images
 import dev.multix.tvhome.core.Notifs
-import java.net.URL
 
 /**
  * Exists so the system lets us read media sessions, and it is also the source
@@ -189,7 +189,22 @@ object NowPlaying {
         Bg.main.removeCallbacks(hideLater)
     }
 
-    // Source: dumpsys media_session, polled every 2 s while playing, 5 s otherwise.
+    // Source: dumpsys media_session, polled every 5 s while playing, 15 s otherwise.
+    // Starting or stopping audio still triggers a reading straight away, so the
+    // card follows within a moment and the slower poll costs nothing.
+
+    private var pollPaused = false
+
+    /**
+     * Stops the dumpsys poll while nothing can show the card (the screensaver is
+     * up, the box is idle) and starts it again when the home screen is back.
+     */
+    fun setPollingPaused(paused: Boolean) {
+        if (!polling || pollPaused == paused) return
+        pollPaused = paused
+        Bg.main.removeCallbacks(poll)
+        if (!paused) Bg.main.post(poll)
+    }
 
     private val audioChanged = object : android.media.AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<android.media.AudioPlaybackConfiguration>?) {
@@ -203,7 +218,7 @@ object NowPlaying {
 
     private val poll: Runnable = object : Runnable {
         override fun run() {
-            if (!polling) return
+            if (!polling || pollPaused) return
             if (!pollBusy) {
                 pollBusy = true
                 Bg.load({ DumpSource.read() }) { snap ->
@@ -211,7 +226,7 @@ object NowPlaying {
                     if (polling) apply(mergeSpotify(snap))
                 }
             }
-            Bg.main.postDelayed(this, if (playing) 2000L else 5000L)
+            Bg.main.postDelayed(this, if (playing) 5000L else 15_000L)
         }
     }
 
@@ -426,7 +441,7 @@ object NowPlaying {
         val u = Uri.parse(uri)
         return Images.decodeCover({
             when (u.scheme) {
-                "http", "https" -> URL(uri).openStream()
+                "http", "https" -> Http.openStream(uri)
                 else -> app.contentResolver.openInputStream(u)
             }
         }, 384, 384)

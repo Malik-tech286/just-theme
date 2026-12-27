@@ -102,6 +102,19 @@ class WallpaperView(ctx: Context) : FrameLayout(ctx) {
         }
     }
 
+    /** Stops the drift and lets go of both bitmaps, for when the screen goes away. */
+    fun clear() {
+        for (l in arrayOf(a, b)) {
+            l.drift?.cancel()
+            l.drift = null
+            l.animate().cancel()
+            l.setImageDrawable(null)
+            l.alpha = 0f
+            reset(l)
+        }
+        current = null
+    }
+
     private fun startDrift(l: Layer) {
         l.drift?.cancel()
         val w = (if (width > 0) width else resources.displayMetrics.widthPixels).toFloat()

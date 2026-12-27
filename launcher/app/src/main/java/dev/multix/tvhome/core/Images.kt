@@ -25,7 +25,7 @@ object Images {
      * the decoder; inDensity/inTargetDensity does the exact final step without
      * a second full-size bitmap.
      */
-    fun decodeCover(open: () -> InputStream?, tw: Int, th: Int): Bitmap? {
+    fun decodeCover(open: () -> InputStream?, tw: Int, th: Int, config: Bitmap.Config = Bitmap.Config.ARGB_8888): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         // A bounds-only decode always returns null, so only the stream itself is checked.
         val probe = open() ?: return null
@@ -42,7 +42,7 @@ object Images {
 
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inPreferredConfig = config
             val sampledW = w / sample
             if (sampledW > needW) {
                 inScaled = true

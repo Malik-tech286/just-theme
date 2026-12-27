@@ -98,6 +98,8 @@ class CosmosLyricsView(ctx: Context) : View(ctx) {
     private var playing = false
     private var wallpaper: Bitmap? = null
     private var artTile: Bitmap? = null
+    /** The cover the current [artTile] was cut from, so the same song is never rounded twice. */
+    private var artTileFor: Any? = null
     private var sig: Sig? = null
     private var oldSig: Sig? = null
     private var sigStart = 0L
@@ -201,12 +203,16 @@ class CosmosLyricsView(ctx: Context) : View(ctx) {
         bindArt(t)
         bindLyrics(t)
         playing = NowPlaying.playing || t.key == "demo"
+        wake()
     }
 
     fun bindArt(t: Track) {
         if (t !== track) return
         barFill.color = t.accent
         val art = t.art ?: return
+        // The same cover arrives again on every metadata tick; round it once.
+        if (art === artTileFor) return
+        artTileFor = art
         Bg.load({ Images.roundedCover(art, 64.dp, 64.dp, 10f.dp) }) { tile -> if (track === t) artTile = tile }
         // A cover that arrives late still deserves its own colours.
         val s = sig
@@ -233,6 +239,7 @@ class CosmosLyricsView(ctx: Context) : View(ctx) {
     fun onLine(i: Int, animate: Boolean) {
         if (track?.key == "demo") return
         setIndex(i, animate)
+        wake()
     }
 
     private fun setIndex(i: Int, animate: Boolean) {
@@ -247,6 +254,7 @@ class CosmosLyricsView(ctx: Context) : View(ctx) {
 
     fun onPlayback(p: Boolean) {
         playing = p || track?.key == "demo"
+        wake()
     }
 
     fun start() {
@@ -255,7 +263,7 @@ class CosmosLyricsView(ctx: Context) : View(ctx) {
         Beat.acquire(context)
         lastFrame = SystemClock.uptimeMillis()
         if (vignette == null) Bg.load({ makeVignette(160, 90) }) { v -> vignette = v; invalidate() }
-        postInvalidateOnAnimation()
+        wake()
     }
 
     fun stop() {
@@ -268,6 +276,40 @@ class CosmosLyricsView(ctx: Context) : View(ctx) {
         stop()
         lines.clear()
         titleTex = null
+        removeCallbacks(minuteWake)
+        sig = null
+        oldSig = null
+        artTile = null
+        artTileFor = null
+        wallpaper = null
+    }
+
+    /**
+     * Starts the frame loop again after it parked. Called when a line changes, a
+     * song starts or stops, or the view comes back; the minute timer keeps the
+     * clock in the corner honest while everything else is still.
+     */
+    fun wake() {
+        if (!running) return
+        removeCallbacks(minuteWake)
+        postDelayed(minuteWake, 60_000L - System.currentTimeMillis() % 60_000L + 20)
+        postInvalidateOnAnimation()
+    }
+
+    private val minuteWake = Runnable { wake() }
+
+    /**
+     * True while there is something to move: playing audio, an unfinished
+     * crossfade, the intro cover, or a spring still settling. A paused song that
+     * has settled draws nothing, so the loop parks instead of burning 60 frames a
+     * second on a static picture.
+     */
+    private fun shouldAnimate(now: Long, change: Float): Boolean {
+        if (playing || change < 1f) return true
+        if (track?.key == "demo") return true
+        val s = sig
+        if (s?.cover != null && (now - introStart) < 4.6f) return true
+        return kotlin.math.abs(index - pos) > 0.01f || kotlin.math.abs(vel) > 0.01f
     }
 
     // Signature
@@ -530,6 +572,8 @@ class CosmosLyricsView(ctx: Context) : View(ctx) {
         val change = ((now - sigStart) / 2000f).coerceIn(0f, 1f)
         val old = oldSig
         val crossing = old != null && change < 1f
+        // The crossfade is over: let go of the previous song's field and cover.
+        if (oldSig != null && change >= 1f) oldSig = null
 
         // The camera eases in a little on the chorus.
         val zoom = 1f + 0.03f * chorusMix
@@ -581,7 +625,7 @@ class CosmosLyricsView(ctx: Context) : View(ctx) {
         canvas.restore()
 
         drawCorners(canvas, w, h, songPos)
-        if (running) postInvalidateOnAnimation()
+        if (running && shouldAnimate(now, change)) postInvalidateOnAnimation()
     }
 
     private fun drawBackground(canvas: Canvas, w: Float, h: Float, t: Float, s: Sig?, old: Sig?, crossing: Boolean, change: Float, fieldIn: Float) {

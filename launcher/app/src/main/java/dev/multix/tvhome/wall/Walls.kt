@@ -156,8 +156,18 @@ object Walls {
 
     fun find(id: String): WallSet? = sets.firstOrNull { it.id == id } ?: sets.firstOrNull { it.id == defaultId }
 
-    fun decode(ctx: Context, set: WallSet, index: Int, w: Int, h: Int): Bitmap? =
-        Images.decodeCover({ set.open(ctx, index) }, w, h)
+    /**
+     * A wallpaper is the biggest bitmap in the app, so it is decoded at half the
+     * RAM: a 1280x720 photo is 3.7 MB as ARGB_8888 and 1.84 MB as RGB_565. The
+     * gradient sets keep ARGB_8888, because 565 banding shows on a smooth sky.
+     */
+    fun decode(ctx: Context, set: WallSet, index: Int, w: Int, h: Int): Bitmap? {
+        val file = if (set.files.isEmpty()) "" else set.files[Math.floorMod(index, set.files.size)]
+        val ext = file.substringAfterLast('.', "").lowercase()
+        val jpeg = ext == "jpg" || ext == "jpeg"
+        val config = if (jpeg && set.folder.lowercase() != "gradients") Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+        return Images.decodeCover({ set.open(ctx, index) }, w, h, config)
+    }
 
     /** Rounded 16:9 thumbnail of a set's first image. */
     fun thumb(ctx: Context, set: WallSet, w: Int, h: Int, radius: Float): Bitmap? {

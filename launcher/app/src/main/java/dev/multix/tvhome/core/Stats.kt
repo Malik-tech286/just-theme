@@ -24,15 +24,31 @@ object Stats {
             ram = if (mi.totalMem > 0) (((mi.totalMem - mi.availMem) * 100) / mi.totalMem).toInt().coerceIn(0, 100) else 0
         } catch (e: Exception) {
         }
-        val parts = try {
-            File("/proc/stat").readLines().firstOrNull()
+        // One line, parsed in place: no readLines, no split and no lists, because this
+        // runs on a timer on a box with 2 GB of RAM.
+        val line = try {
+            File("/proc/stat").bufferedReader().use { it.readLine() }
         } catch (e: Exception) {
             null
         } ?: return
-        val v = parts.trim().split(" ").filter { it.isNotEmpty() }.drop(1).mapNotNull { it.toLongOrNull() }
-        if (v.size < 4) return
-        val idle = v[3] + (v.getOrNull(4) ?: 0L)
-        val total = v.sum()
+        var i = line.indexOf(' ')
+        if (i < 0) return
+        var field = 0
+        var total = 0L
+        var idle = 0L
+        while (i < line.length) {
+            while (i < line.length && line[i] == ' ') i++
+            val start = i
+            while (i < line.length && line[i] != ' ') i++
+            if (i > start) {
+                val value = line.substring(start, i).toLongOrNull() ?: 0L
+                total += value
+                // idle and iowait, the two fields that count as time not spent working
+                if (field == 3 || field == 4) idle += value
+                field++
+            }
+        }
+        if (field < 4) return
         val had = lastTotal > 0
         val dt = total - lastTotal
         val di = idle - lastIdle

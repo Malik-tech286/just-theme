@@ -58,7 +58,11 @@ class LyricsDream : DreamService(), NowPlaying.Listener {
         running = true
         wall.setRunning(true)
         clock.start()
-        Bg.load({ Walls.scan(this); Walls.find(Prefs.wallSet) }) { set ->
+        Bg.load({
+            // A second scan of the asset and user folders buys nothing; the list is already there.
+            if (Walls.sets.isEmpty()) Walls.scan(this)
+            Walls.find(Prefs.wallSet)
+        }) { set ->
             if (set != null && running) {
                 index = Prefs.wallIndex
                 next(set.id, 1200)
@@ -76,6 +80,9 @@ class LyricsDream : DreamService(), NowPlaying.Listener {
         wall.setRunning(false)
         clock.stop()
         ambient.release()
+        // The dream is over: the wallpapers and the lyrics go back to the launcher.
+        wall.clear()
+        ambient.setWallpaper(null)
     }
 
     private val rotate = Runnable {
@@ -93,7 +100,7 @@ class LyricsDream : DreamService(), NowPlaying.Listener {
                 wall.show(b, fade)
                 ambient.setWallpaper(b)
             }
-            if (running) Bg.main.postDelayed(rotate, 90_000)
+            if (running && ambient.visibility != View.VISIBLE) Bg.main.postDelayed(rotate, 90_000)
         }
     }
 
@@ -106,8 +113,19 @@ class LyricsDream : DreamService(), NowPlaying.Listener {
                 }.start()
             }
             clock.visibility = View.VISIBLE
+            // The lyrics are gone: the drifting wallpaper and its clock go back to work.
+            clock.start()
+            wall.setRunning(true)
+            if (running) {
+                Bg.main.removeCallbacks(rotate)
+                Bg.main.postDelayed(rotate, 90_000)
+            }
             return
         }
+        // The lyrics cover the wallpaper, so its drift, its rotation and the clock all stop.
+        Bg.main.removeCallbacks(rotate)
+        wall.setRunning(false)
+        clock.stop()
         ambient.bind(t)
         ambient.onLine(NowPlaying.line, false)
         if (ambient.visibility != View.VISIBLE) {

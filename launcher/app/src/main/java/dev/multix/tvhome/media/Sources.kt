@@ -14,7 +14,6 @@ import dev.multix.tvhome.core.Http
 import dev.multix.tvhome.core.Images
 import org.json.JSONObject
 import java.io.File
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -239,7 +238,7 @@ object Enrich {
         val url = b.optString("artworkUrl100").replace("100x100bb", "600x600bb")
         if (url.startsWith("https://")) {
             art = try {
-                val raw = Images.decodeCover({ URL(url).openStream() }, 384, 384)
+                val raw = Images.decodeCover({ Http.openStream(url) }, 384, 384)
                 raw?.let { Images.square(it, 384).also { sq -> if (sq !== it) it.recycle() } }
             } catch (e: Exception) { null }
             art?.let { a -> try { jpg.outputStream().use { a.compress(Bitmap.CompressFormat.JPEG, 88, it) } } catch (e: Exception) { } }

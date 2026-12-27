@@ -50,7 +50,15 @@ class ClockView(ctx: Context, private val big: Boolean = true) : LinearLayout(ct
     private val now = Date()
     var autoColor: Int = Colors.WHITE
     var extra: String = ""
-        set(v) { field = v; update() }
+        set(v) { field = v; lastMinute = -1L; update() }
+
+    // The last minute, greeting, date line, AM/PM and seconds that were drawn, so
+    // a tick that changed nothing does no formatting and no setText.
+    private var lastMinute = -1L
+    private var lastGreeting = ""
+    private var lastDate = ""
+    private var lastAmpm = ""
+    private var lastSecs = ""
 
     init {
         orientation = VERTICAL
@@ -112,6 +120,7 @@ class ClockView(ctx: Context, private val big: Boolean = true) : LinearLayout(ct
 
     /** Re-reads every Look option that affects the clock. */
     fun applyLook() {
+        lastMinute = -1L
         val face = Fonts.clock(context)
         val size = if (!big) 28f else when (Look.clockStyle) {
             "stacked" -> floatArrayOf(76f, 92f, 110f, 128f)[Look.clockSize.coerceIn(0, 3)]
@@ -187,22 +196,47 @@ class ClockView(ctx: Context, private val big: Boolean = true) : LinearLayout(ct
         formats()
         now.time = System.currentTimeMillis()
         val stacked = big && Look.clockStyle == "stacked"
-        time.setText(digits(if (stacked) "${hh!!.format(now)}\n${mm!!.format(now)}" else hm!!.format(now)))
+        val minute = System.currentTimeMillis() / 60_000L
+        // Everything but the seconds only changes when the minute does.
+        if (minute != lastMinute) {
+            lastMinute = minute
+            time.setText(digits(if (stacked) "${hh!!.format(now)}\n${mm!!.format(now)}" else hm!!.format(now)))
+            val a = ap
+            ampm.visibility = if (a != null && !stacked) VISIBLE else GONE
+            if (a != null) {
+                val t = a.format(now)
+                if (t != lastAmpm) {
+                    lastAmpm = t
+                    ampm.text = t
+                }
+            }
+            if (big) {
+                val g = Lang.greeting(context)
+                if (g != lastGreeting) {
+                    lastGreeting = g
+                    greeting.text = g
+                }
+                val d = if (Look.dateOn) digits(dt!!.format(now)) else ""
+                val line = when {
+                    d.isEmpty() -> extra
+                    extra.isEmpty() -> d
+                    else -> "$d   ·   $extra"
+                }
+                if (line != lastDate) {
+                    lastDate = line
+                    date.text = line
+                }
+                date.visibility = if (line.isEmpty()) GONE else VISIBLE
+            }
+        }
         val showSecs = big && Prefs.clockSeconds && !stacked
         seconds.visibility = if (showSecs) VISIBLE else GONE
-        if (showSecs) seconds.text = digits(ss!!.format(now))
-        val a = ap
-        ampm.visibility = if (a != null && !stacked) VISIBLE else GONE
-        if (a != null) ampm.text = a.format(now)
-        if (big) {
-            greeting.text = Lang.greeting(context)
-            val d = if (Look.dateOn) digits(dt!!.format(now)) else ""
-            date.text = when {
-                d.isEmpty() -> extra
-                extra.isEmpty() -> d
-                else -> "$d   ·   $extra"
+        if (showSecs) {
+            val s = digits(ss!!.format(now))
+            if (s != lastSecs) {
+                lastSecs = s
+                seconds.text = s
             }
-            date.visibility = if (date.text.isEmpty()) GONE else VISIBLE
         }
     }
 

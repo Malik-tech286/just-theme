@@ -577,7 +577,12 @@ class SettingsPanel(host: HomeActivity) : OverlayView(host) {
         val tw = ((panelW - 24.dp - 12.dp) / 2f - 12.dp).roundToInt()
         val th = (tw * 9f / 16f).roundToInt()
         for (t in tiles) {
-            Bg.load({ Walls.thumb(host, t.set, tw, th, 10f.dp) }) { b -> if (b != null) t.setThumb(b) }
+            Bg.load({
+                // Left the page? Do not decode the thumbnails still queued behind this one.
+                if (pageOpen(p)) Walls.thumb(host, t.set, tw, th, 10f.dp) else null
+            }) { b ->
+                if (b != null && pageOpen(p)) t.setThumb(b) else b?.recycle()
+            }
         }
         return p
     }
@@ -632,9 +637,21 @@ class SettingsPanel(host: HomeActivity) : OverlayView(host) {
         val tw = ((panelW - 28.dp - 20.dp) / 3f).roundToInt()
         val th = (tw * 9f / 16f).roundToInt()
         tiles.forEachIndexed { i, t ->
-            Bg.load({ Walls.photoThumb(host, set, i, tw, th, 8f.dp) }) { b -> if (b != null) t.setThumb(b) }
+            Bg.load({
+                // Left the page? Do not decode the photos still queued behind this one.
+                if (pageOpen(p)) Walls.photoThumb(host, set, i, tw, th, 8f.dp) else null
+            }) { b ->
+                if (b != null && pageOpen(p)) t.setThumb(b) else b?.recycle()
+            }
         }
         return p
+    }
+
+    /** Whether [p] is still the page on screen: a decode that lands late has nowhere to go. */
+    private fun pageOpen(p: Page): Boolean = try {
+        pages.contains(p)
+    } catch (e: Exception) {
+        false
     }
 
     /** Called after the user grants photo access or a rescan finds new sets. */

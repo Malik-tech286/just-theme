@@ -15,18 +15,18 @@
 3. **تحديد مدينة الطقس** من الإعدادات، والدرجة بتظهر جنب التاريخ.
 4. **الاسم JUST THEME**.
 5. **زرار التحديث** بقى بيشوف مستودعنا (Malik-tech286/just-theme) بدل المستودع الأصلي.
-6. **رقم الإصدار 1.2.0**.
+6. **رقم الإصدار 1.3.4**.
 
 ### مكان التغيير في الكود
 
 | التغيير | الملف |
 | --- | --- |
 | شاشة السكون | `launcher/app/src/main/java/dev/multix/tvhome/ui/ScreensaverView.kt` + `HomeActivity.kt` |
-| صفحة الاستخدام | `core/Stats.kt` + `ui/SettingsPanel.kt` |
+| صفحة الاستخدام | `ui/SettingsPanel.kt` + `apps/Apps.kt` |
 | مدينة الطقس | `ui/SettingsPanel.kt` + `core/` |
 | الاسم | `launcher/app/build.gradle.kts` (`brandName`) |
 | لينك التحديث | `update/Updater.kt` — `const val REPO = "Malik-tech286/just-theme"` |
-| الإصدار | `launcher/app/build.gradle.kts` (`versionName`، والـversionCode بيتحسب منه: 1.2.0 = 10200) |
+| الإصدار | `launcher/app/build.gradle.kts` (`versionName`، والـversionCode بيتحسب منه: 1.3.4 = 10304) |
 
 وفيه حاجات كانت موجودة في نفس النسخة قبل كده: مواقيت الصلاة للدمام تحت الساعة، مؤشر CPU/RAM، مؤشر الشبكة واختبار سرعة، صفحة الذاكرة، لوحة الإشعارات، ومجلدات التطبيقات. كل النصوص إنجليزي وعربي (`values` و`values-ar`).
 
